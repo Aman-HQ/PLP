@@ -25,20 +25,22 @@ export const MarkdownRenderer = ({ content, className = '' }) => {
           blockquote: ({ node, ...props }) => (
             <blockquote className="border-l-2 border-zinc-400 pl-3 py-1 my-2 italic text-zinc-600 bg-zinc-50/50 rounded-r" {...props} />
           ),
-          code: ({ node, inline, className: codeClass, children, ...props }) => {
-            if (inline) {
-              return (
-                <code className="px-1.5 py-0.5 rounded-md bg-zinc-100 border border-zinc-200/80 font-mono text-[11.5px] text-zinc-900 font-semibold" {...props}>
-                  {children}
-                </code>
-              );
-            }
-            return (
-              <div className="my-2.5 rounded-xl border border-zinc-200/90 bg-zinc-900 text-zinc-100 p-3 overflow-x-auto font-mono text-xs shadow-2xs">
-                <code {...props}>{children}</code>
-              </div>
-            );
-          },
+          pre: ({ node, children, ...props }) => (
+            <pre
+              className="my-2.5 rounded-xl border border-zinc-200/90 bg-zinc-900 text-zinc-100 p-3 overflow-x-auto font-mono text-xs shadow-2xs [&>code]:bg-transparent [&>code]:border-0 [&>code]:p-0 [&>code]:text-zinc-100 [&>code]:font-normal [&>code]:rounded-none"
+              {...props}
+            >
+              {children}
+            </pre>
+          ),
+          code: ({ node, className: codeClass, children, ...props }) => (
+            <code
+              className={`px-1.5 py-0.5 rounded-md bg-zinc-100 border border-zinc-200/80 font-mono text-[11.5px] text-zinc-900 font-semibold ${codeClass || ''}`}
+              {...props}
+            >
+              {children}
+            </code>
+          ),
         }}
       >
         {content}

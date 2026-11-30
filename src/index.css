@@ -81,7 +81,19 @@ a {
 
 /* Text selection */
 ::selection {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+.dash-light-selection ::selection,
+.dash-light-selection::selection {
+  background: #18181B;
+  color: #FFFFFF;
+}
+
+.dash-light-selection pre ::selection,
+.dash-light-selection pre::selection {
+  background: rgba(255, 255, 255, 0.25);
   color: #FFFFFF;
 }
 
@@ -111,6 +123,25 @@ a {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #3F3F46;
+}
+
+/* Light Dashboard Scrollbar Styling */
+.dash-light-selection ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dash-light-selection ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dash-light-selection ::-webkit-scrollbar-thumb {
+  background: #D4D4D8;
+  border-radius: var(--radius-full);
+}
+
+.dash-light-selection ::-webkit-scrollbar-thumb:hover {
+  background: #A1A1AA;
 }
 
 /* Hide scrollbar utility */

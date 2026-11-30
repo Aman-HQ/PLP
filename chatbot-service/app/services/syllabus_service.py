@@ -1,0 +1,153 @@
+from app.db.supabase import get_supabase_admin_client
+from app.services.document_parser import DocumentParserService
+from app.services.agents.syllabus_agent import syllabus_agent
+
+
+class SyllabusService:
+    def __init__(self):
+        self.parser = DocumentParserService()
+
+    def ingest_syllabus(
+        self,
+        user_id: str,
+        file_bytes: bytes,
+        filename: str,
+        subject_override: str | None = None,
+        semester_override: int | None = None,
+        year_override: int | None = None,
+        university_override: str | None = None,
+    ) -> dict:
+        parsed_doc = self.parser.parse_document(file_bytes, filename)
+        raw_text = parsed_doc.get("full_text", "")
+        if not raw_text.strip():
+            raise ValueError("Could not extract readable text from the uploaded syllabus.")
+
+        extracted = syllabus_agent.extract_syllabus(
+            raw_text=raw_text,
+            filename=filename,
+            subject_override=subject_override,
+            semester_override=semester_override,
+            year_override=year_override,
+            university_override=university_override,
+        )
+
+        db = get_supabase_admin_client()
+
+        # 1. Insert custom_syllabi row
+        sem_val = extracted.get("semester")
+        if sem_val is not None:
+            sem_val = max(1, min(8, int(sem_val)))
+        year_val = extracted.get("academic_year")
+        if year_val is not None:
+            year_val = max(1, min(4, int(year_val)))
+
+        syllabus_res = (
+            db.table("custom_syllabi")
+            .insert({
+                "user_id": user_id,
+                "subject_name": extracted.get("subject_name") or filename,
+                "course_code": extracted.get("course_code") or "",
+                "academic_year": year_val,
+                "semester": sem_val,
+                "university_name": extracted.get("university_name") or "",
+                "recommended_textbooks": extracted.get("recommended_textbooks") or [],
+                "lab_experiments": extracted.get("lab_experiments") or [],
+                "is_active": True,
+            })
+            .execute()
+        )
+        syllabus_row = syllabus_res.data[0]
+        syllabus_id = syllabus_row["id"]
+
+        # 2. Insert units & topics
+        units_out = []
+        for u_idx, unit in enumerate(extracted.get("units") or [], start=1):
+            unit_num = int(unit.get("unit_number") or u_idx)
+            unit_res = (
+                db.table("syllabus_units")
+                .insert({
+                    "syllabus_id": syllabus_id,
+                    "user_id": user_id,
+                    "unit_number": unit_num,
+                    "title": unit.get("title") or f"Unit {unit_num}",
+                    "weightage_percent": int(unit.get("weightage_percent") or 20),
+                    "hours_allocated": int(unit.get("hours_allocated") or 10),
+                })
+                .execute()
+            )
+            unit_row = unit_res.data[0]
+            unit_id = unit_row["id"]
+
+            topics_out = []
+            for t_idx, topic in enumerate(unit.get("topics") or [], start=1):
+                imp = str(topic.get("importance_level") or "medium").lower()
+                if imp not in {"high", "medium", "low"}:
+                    imp = "medium"
+                topic_res = (
+                    db.table("syllabus_topics")
+                    .insert({
+                        "unit_id": unit_id,
+                        "syllabus_id": syllabus_id,
+                        "user_id": user_id,
+                        "topic_name": topic.get("topic_name") or f"Topic {t_idx}",
+                        "order_index": t_idx,
+                        "subtopics": topic.get("subtopics") or [],
+                        "importance_level": imp,
+                        "mastery_percentage": 0,
+                    })
+                    .execute()
+                )
+                topics_out.append(topic_res.data[0])
+
+            units_out.append({**unit_row, "topics": topics_out})
+
+        return {**syllabus_row, "units": units_out}
+
+    def get_user_syllabi(self, user_id: str) -> list[dict]:
+        db = get_supabase_admin_client()
+        syllabi_res = (
+            db.table("custom_syllabi")
+            .select("*")
+            .eq("user_id", user_id)
+            .eq("is_active", True)
+            .order("created_at", desc=True)
+            .execute()
+        )
+        syllabi = syllabi_res.data or []
+        if not syllabi:
+            return []
+
+        syllabus_ids = [s["id"] for s in syllabi]
+        units_res = (
+            db.table("syllabus_units")
+            .select("*")
+            .in_("syllabus_id", syllabus_ids)
+            .order("unit_number", desc=False)
+            .execute()
+        )
+        topics_res = (
+            db.table("syllabus_topics")
+            .select("*")
+            .in_("syllabus_id", syllabus_ids)
+            .order("order_index", desc=False)
+            .execute()
+        )
+
+        topics_by_unit: dict[str, list[dict]] = {}
+        for t in (topics_res.data or []):
+            topics_by_unit.setdefault(t["unit_id"], []).append(t)
+
+        units_by_syllabus: dict[str, list[dict]] = {}
+        for u in (units_res.data or []):
+            u_with_topics = {**u, "topics": topics_by_unit.get(u["id"], [])}
+            units_by_syllabus.setdefault(u["syllabus_id"], []).append(u_with_topics)
+
+        return [{**s, "units": units_by_syllabus.get(s["id"], [])} for s in syllabi]
+
+    def delete_syllabus(self, user_id: str, syllabus_id: str) -> bool:
+        db = get_supabase_admin_client()
+        db.table("custom_syllabi").delete().eq("id", syllabus_id).eq("user_id", user_id).execute()
+        return True
+
+
+syllabus_service = SyllabusService()

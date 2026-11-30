@@ -12,10 +12,20 @@ export const conversationService = {
     if (!userId) return [];
 
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('conversations')
-        .select('id, title, subject, topic, is_bookmarked, created_at, updated_at')
+        .select('id, title, subject, topic, chat_type, syllabus_topic_id, is_bookmarked, created_at, updated_at')
         .order('updated_at', { ascending: false });
+
+      // Fallback if syllabus_and_studio_migration.sql hasn't been applied yet
+      if (error && /chat_type|syllabus_topic_id/i.test(error.message || '')) {
+        const fallback = await supabase
+          .from('conversations')
+          .select('id, title, subject, topic, is_bookmarked, created_at, updated_at')
+          .order('updated_at', { ascending: false });
+        data = fallback.data;
+        error = fallback.error;
+      }
 
       if (error) throw error;
       return data || [];
@@ -49,19 +59,43 @@ export const conversationService = {
   /**
    * Create a new conversation thread in Supabase.
    */
-  async createConversation(userId, { title, subject = 'General', topic = '' }) {
+  async createConversation(
+    userId,
+    { title, subject = 'General', topic = '', chatType = 'general', syllabusTopicId = null }
+  ) {
     if (!userId) throw new Error('User ID is required');
 
-    const { data, error } = await supabase
+    const payload = {
+      user_id: userId,
+      title: title || 'New Topic Inquiry',
+      subject: subject || 'General',
+      topic: topic || title || 'General Inquiry',
+      chat_type: chatType,
+    };
+    if (syllabusTopicId) {
+      payload.syllabus_topic_id = syllabusTopicId;
+    }
+
+    let { data, error } = await supabase
       .from('conversations')
-      .insert({
-        user_id: userId,
-        title: title || 'New Topic Inquiry',
-        subject: subject || 'General',
-        topic: topic || title || 'General Inquiry',
-      })
+      .insert(payload)
       .select()
       .single();
+
+    if (error && /chat_type|syllabus_topic_id/i.test(error.message || '')) {
+      const fallbackRes = await supabase
+        .from('conversations')
+        .insert({
+          user_id: userId,
+          title: payload.title,
+          subject: payload.subject,
+          topic: payload.topic,
+        })
+        .select()
+        .single();
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
     if (error) throw error;
     return data;
