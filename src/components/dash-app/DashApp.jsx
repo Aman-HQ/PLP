@@ -3,17 +3,20 @@ import { useAuth } from '../auth/AuthContext';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { ChatView } from './ChatView';
+import { TopicStudyView } from './TopicStudyView';
 import { InputBar } from './InputBar';
 import { StudyPlanModal } from './StudyPlanModal';
 import { RoadmapModal } from './RoadmapModal';
 import { QuizModal } from './QuizModal';
 import { ProfileModal } from './ProfileModal';
+import { ExportPDFModal } from './ExportPDFModal';
 import { SubjectsView } from './SubjectsView';
 import { ProgressView } from './ProgressView';
 import { DocLearningView } from './DocLearningView';
 import { TimetableView } from './TimetableView';
 import { conversationService } from '../../services/conversationService';
 import { chatbotService } from '../../services/chatbotService';
+import csCurriculum from '../../data/csSubjects.json';
 
 export const DashApp = ({ onSignOut }) => {
   const { user, signOut } = useAuth();
@@ -27,6 +30,8 @@ export const DashApp = ({ onSignOut }) => {
   const [roadmapOpen, setRoadmapOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [exportPdfContext, setExportPdfContext] = useState(null);
+  const [customSyllabi, setCustomSyllabi] = useState([]);
 
   // Per-conversation message storage: { [chatId]: [ { id, role, content, created_at, cards, key_insight, feedback } ] }
   const [messagesByChat, setMessagesByChat] = useState({});
@@ -240,7 +245,7 @@ export const DashApp = ({ onSignOut }) => {
     }
   };
 
-  const handleSelectTopic = async (subject, topic) => {
+  const handleSelectTopic = async (subject, topic, meta = {}) => {
     if (!userId) return;
 
     try {
@@ -248,6 +253,8 @@ export const DashApp = ({ onSignOut }) => {
         title: topic,
         subject: subject,
         topic: topic,
+        chatType: 'subject_topic',
+        syllabusTopicId: meta.syllabusTopicId || null,
       });
 
       if (newConv) {
@@ -270,6 +277,27 @@ export const DashApp = ({ onSignOut }) => {
     }
   };
 
+  // Resolve sibling topics for TopicStudyView outline
+  const getSiblingTopicsForChat = (chat) => {
+    if (!chat?.subject) return [];
+    const customMatch = customSyllabi.find((s) => s.subject_name === chat.subject);
+    if (customMatch?.units?.length) {
+      return customMatch.units.flatMap((u) => u.topics || []);
+    }
+    for (const yr of csCurriculum) {
+      const subj = yr.subjects.find((s) => s.name === chat.subject);
+      if (subj) return subj.topics || [];
+    }
+    return [];
+  };
+
+  const isTopicStudioChat = (chat) =>
+    Boolean(
+      chat &&
+        (chat.chat_type === 'subject_topic' ||
+          (chat.subject && chat.subject !== 'General Study' && chat.subject !== 'General'))
+    );
+
   const handleNavChange = (navId) => {
     if (navId === 'practice') {
       setQuizOpen(true);
@@ -279,7 +307,7 @@ export const DashApp = ({ onSignOut }) => {
   };
 
   return (
-    <div className="h-screen w-screen bg-white text-zinc-800 flex overflow-hidden font-sans select-none relative">
+    <div className="dash-light-selection h-screen w-screen bg-white text-zinc-800 flex overflow-hidden font-sans select-none relative">
       {/* Desktop Sidebar */}
       <div className="hidden md:flex h-full shrink-0">
         <Sidebar
@@ -339,7 +367,8 @@ export const DashApp = ({ onSignOut }) => {
         {activeNav === 'subjects' ? (
           <SubjectsView
             onSelectTopic={handleSelectTopic}
-            onNewCustomChat={handleNewChat}
+            onExportCoursePdf={(ctx) => setExportPdfContext(ctx)}
+            onSyllabiUpdated={setCustomSyllabi}
           />
         ) : activeNav === 'progress' ? (
           <ProgressView
@@ -374,19 +403,34 @@ export const DashApp = ({ onSignOut }) => {
               onOpenQuiz={() => setQuizOpen(true)}
             />
 
-            {/* Interactive Chat / Workbench Area */}
-            <ChatView
-              conversation={currentChat}
-              messages={currentMessages}
-              isThinking={isThinking}
-              onSendMessage={handleSendMessage}
-            />
+            {/* Interactive Chat / Topic Studio Workbench */}
+            {isTopicStudioChat(currentChat) ? (
+              <TopicStudyView
+                conversation={currentChat}
+                messages={currentMessages}
+                isThinking={isThinking}
+                onSendMessage={handleSendMessage}
+                onOpenQuiz={() => setQuizOpen(true)}
+                onExportPdf={(ctx) => setExportPdfContext(ctx)}
+                siblingTopics={getSiblingTopicsForChat(currentChat)}
+                onSelectSiblingTopic={(subj, top) => handleSelectTopic(subj, top)}
+              />
+            ) : (
+              <>
+                <ChatView
+                  conversation={currentChat}
+                  messages={currentMessages}
+                  isThinking={isThinking}
+                  onSendMessage={handleSendMessage}
+                />
 
-            {/* Bottom Follow-Up Question Bar */}
-            <InputBar
-              onSendMessage={handleSendMessage}
-              disabled={isThinking}
-            />
+                {/* Bottom Follow-Up Question Bar */}
+                <InputBar
+                  onSendMessage={handleSendMessage}
+                  disabled={isThinking}
+                />
+              </>
+            )}
           </>
         )}
       </div>
@@ -418,6 +462,13 @@ export const DashApp = ({ onSignOut }) => {
         topic={currentChat?.topic || currentChat?.title || 'General Inquiry'}
         conversationId={currentChat?.id}
         onAskTutor={(questionText) => handleSendMessage(questionText)}
+      />
+
+      {/* Course PDF Compiler & Export Modal */}
+      <ExportPDFModal
+        isOpen={Boolean(exportPdfContext)}
+        onClose={() => setExportPdfContext(null)}
+        exportContext={exportPdfContext}
       />
 
       {/* Student Profile & Learning Preferences Management Modal */}

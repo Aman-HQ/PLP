@@ -6,6 +6,8 @@ from app.api.routes.roadmap import router as roadmap_router
 from app.api.routes.quiz import router as quiz_router
 from app.api.routes.documents import router as documents_router
 from app.api.routes.timetable import router as timetable_router
+from app.api.routes.syllabus import router as syllabus_router
+from app.api.routes.export import router as export_router
 
 
 app = FastAPI(
@@ -24,7 +26,6 @@ app.add_middleware(
         "http://127.0.0.1:3000",
         "http://localhost:4173",
         "http://127.0.0.1:4173",
-        "*",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -62,5 +63,15 @@ app.include_router(
 
 app.include_router(
     timetable_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    syllabus_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    export_router,
     prefix="/api/v1",
 )
