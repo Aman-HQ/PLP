@@ -146,11 +146,18 @@ export const ChatView = ({
                         </span>
                         <span className="font-semibold text-xs text-zinc-900">{card.title}</span>
                       </div>
-                      {(card.formula || card.formulaText) && (
-                        <div className="my-3 rounded-xl border border-zinc-200/60 bg-zinc-50/80 px-3 py-3 text-center overflow-x-auto font-mono text-sm font-semibold text-zinc-900">
-                          <MarkdownRenderer content={card.formula || card.formulaText} />
-                        </div>
-                      )}
+                      {(card.formula || card.formulaText) && (() => {
+                        const rawFormula = String(card.formula || card.formulaText).trim();
+                        const hasDelimiters = rawFormula.startsWith('$') || rawFormula.startsWith('\\(') || rawFormula.startsWith('\\[');
+                        const formulaContent = !hasDelimiters && /[\\^_{}]/.test(rawFormula)
+                          ? `$${rawFormula}$`
+                          : rawFormula;
+                        return (
+                          <div className="my-3 rounded-xl border border-zinc-200/60 bg-zinc-50/80 px-3 py-3 text-center overflow-x-auto font-mono text-sm font-semibold text-zinc-900">
+                            <MarkdownRenderer content={formulaContent} />
+                          </div>
+                        );
+                      })()}
                       {card.description && (
                         <p className="text-[11px] leading-relaxed text-zinc-500">{card.description}</p>
                       )}

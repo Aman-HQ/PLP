@@ -98,10 +98,10 @@ export const DashApp = ({ onSignOut }) => {
   const currentChat = conversations.find((c) => c.id === activeChatId) || null;
   const currentMessages = activeChatId ? messagesByChat[activeChatId] || [] : [];
 
-  const handleSendMessage = async (text) => {
+  const handleSendMessage = async (text, overrideChatId = null) => {
     if (!text || !text.trim()) return;
 
-    let chatId = activeChatId;
+    let chatId = overrideChatId || activeChatId;
 
     // If no active conversation exists yet, automatically create one in Supabase
     if (!chatId && userId) {
@@ -258,8 +258,11 @@ export const DashApp = ({ onSignOut }) => {
           ...prev,
           [newConv.id]: [],
         }));
-        // Auto-request Socratic intro for the selected curriculum topic
-        handleSendMessage(`Can you explain the core concepts and fundamental principles of ${topic} in ${subject}? Please include any key formulas or asymptotic bounds and a concise takeaway.`);
+        // Auto-request Socratic intro for the selected curriculum topic in the newly created chat
+        handleSendMessage(
+          `Can you explain the core concepts and fundamental principles of ${topic} in ${subject}? Please include any key formulas or asymptotic bounds and a concise takeaway.`,
+          newConv.id
+        );
       }
     } catch (err) {
       console.warn('Could not launch curriculum topic conversation:', err);
