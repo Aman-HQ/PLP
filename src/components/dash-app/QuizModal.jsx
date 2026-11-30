@@ -74,6 +74,7 @@ export const QuizModal = ({
   const [evaluating, setEvaluating] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [retryTick, setRetryTick] = useState(0);
 
   // Reset modal state whenever opened for a topic
   useEffect(() => {
